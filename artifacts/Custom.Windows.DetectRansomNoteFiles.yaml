@@ -1,0 +1,33 @@
+name: Custom.Windows.DetectRansomNoteFiles
+author: Ryan Betts
+description: |
+  Finds files whose names match common ransom note patterns under user
+  profiles and ProgramData. Edit the glob list to add the note names for the
+  family you are dealing with.
+
+  Matches are leads, not findings: README.txt and similar names are common.
+  Check the content, the creation time and how many folders hold a copy.
+
+type: CLIENT
+
+parameters:
+  - name: NoteGlobs
+    type: csv
+    default: |
+      Glob
+      C:/Users/**/*README*.txt
+      C:/Users/**/*DECRYPT*.*
+      C:/Users/**/*RECOVER*.txt
+      C:/Users/**/*RESTORE*.txt
+      C:/Users/**/*ATTENTION*.txt
+      C:/ProgramData/**/*README*.txt
+
+sources:
+  - query: |
+      LET globs = SELECT Glob FROM NoteGlobs
+
+      SELECT OSPath, OSPath.Basename AS Name, Size,
+             Btime AS Created, Mtime AS Modified
+      FROM glob(globs=globs.Glob)
+      WHERE NOT IsDir
+      ORDER BY Created

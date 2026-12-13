@@ -1,0 +1,34 @@
+name: Custom.Windows.SuspiciousCertutilUsage
+author: Ryan Betts
+description: |
+  Finds certutil.exe used to download or decode files (-urlcache, -split,
+  -decode, -decodehex, or a URL on the command line), in running processes and
+  in Sysmon process creation events (event 1).
+
+type: CLIENT
+
+parameters:
+  - name: SysmonEvtx
+    default: C:/Windows/System32/winevt/Logs/Microsoft-Windows-Sysmon%4Operational.evtx
+  - name: SuspiciousArgsRegex
+    default: "(?i)(-urlcache|-split|-decode|-decodehex|-verifyctl|https?://)"
+
+sources:
+  - name: Running
+    query: |
+      SELECT Pid, Ppid, Username, CreateTime, CommandLine
+      FROM pslist()
+      WHERE Name =~ "(?i)^certutil\\.exe$"
+        AND CommandLine =~ SuspiciousArgsRegex
+
+  - name: SysmonProcessCreate
+    query: |
+      SELECT System.TimeCreated.SystemTime AS EventTime,
+             EventData.Image AS Image,
+             EventData.ParentImage AS ParentImage,
+             EventData.User AS User,
+             EventData.CommandLine AS CommandLine
+      FROM parse_evtx(filename=SysmonEvtx)
+      WHERE System.EventID.Value = 1
+        AND EventData.Image =~ "(?i)\\\\certutil\\.exe$"
+        AND EventData.CommandLine =~ SuspiciousArgsRegex

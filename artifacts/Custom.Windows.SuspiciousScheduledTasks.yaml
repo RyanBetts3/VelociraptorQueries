@@ -1,0 +1,33 @@
+name: Custom.Windows.SuspiciousScheduledTasks
+author: Ryan Betts
+description: |
+  Parses task XML under C:\Windows\System32\Tasks and reports tasks whose
+  action runs from a user-writable folder or uses a commonly abused binary or
+  argument pattern.
+
+  Tasks registered without an XML file on disk (for example, only in the
+  TaskCache registry key) are not covered; pair with the TaskCache key for
+  hidden-task hunting.
+
+type: CLIENT
+
+parameters:
+  - name: TaskGlob
+    default: C:/Windows/System32/Tasks/**
+  - name: SuspiciousRegex
+    default: "(?i)(\\\\users\\\\|\\\\appdata\\\\|\\\\programdata\\\\|\\\\temp\\\\|\\\\perflogs\\\\|powershell|pwsh|cmd(\\.exe)? /c|mshta|rundll32|regsvr32|wscript|cscript|certutil|bitsadmin|-enc|frombase64|https?://)"
+
+sources:
+  - query: |
+      LET tasks = SELECT OSPath, Mtime, Btime, parse_xml(file=OSPath) AS XML
+        FROM glob(globs=TaskGlob)
+        WHERE NOT IsDir
+
+      SELECT OSPath, Btime AS FileCreated, Mtime AS FileModified,
+             XML.Task.RegistrationInfo.Author AS Author,
+             XML.Task.RegistrationInfo.Date AS RegisteredDate,
+             XML.Task.Principals.Principal.UserId AS RunAs,
+             XML.Task.Actions.Exec.Command AS Command,
+             XML.Task.Actions.Exec.Arguments AS Arguments
+      FROM tasks
+      WHERE format(format="%v %v", args=[Command, Arguments]) =~ SuspiciousRegex

@@ -1,28 +1,37 @@
-# Velociraptor DFIR Artifacts
+# Velociraptor DFIR artifacts
 
-This repository contains custom Velociraptor artifacts developed for Digital Forensics and Incident Response (DFIR) operations. These artifacts are designed to assist with common triage, hunting, and threat detection tasks in Windows environments.
+Custom [Velociraptor](https://docs.velociraptor.app/) artifacts for Windows triage and hunting.
 
-## 🔍 About
+| Artifact | What it finds | Data source |
+|---|---|---|
+| `Custom.Windows.DetectRansomNoteFiles` | Files named like common ransom notes in user profiles and ProgramData | File system |
+| `Custom.Windows.Sysmon.LsassAccess` | Processes opening lsass.exe, with the access mask and call trace | Sysmon event 10 |
+| `Custom.Windows.EncodedPowerShell` | PowerShell started with an encoded command, with the payload decoded | Process list, Sysmon event 1 |
+| `Custom.Windows.SuspiciousCertutilUsage` | certutil used to download or decode files | Process list, Sysmon event 1 |
+| `Custom.Windows.SuspiciousScheduledTasks` | Scheduled tasks that run from writable folders or use commonly abused binaries | Task XML files |
 
-Velociraptor is a DFIR tool that enables scalable endpoint querying and response. Custom artifacts extend its functionality for your specific investigation needs. This collection focuses on:
+## Using them
 
-- Early-stage ransomware detection
-- Suspicious file and process behavior
-- Lateral movement and credential theft detection
-- Artifact extraction for triage
+1. Download the `.yaml` file from `artifacts/`.
+2. In the Velociraptor GUI, open **View Artifacts**, choose **Add an Artifact**, paste the YAML and save. From the command line: `velociraptor --definitions artifacts/ artifacts list`.
+3. Run it as a collection on one endpoint first, then as a hunt.
 
-## 📁 Artifact List
+The Sysmon artifacts read the local `Microsoft-Windows-Sysmon/Operational` log, so they only see what the Sysmon config records and what the log still holds.
 
-| Artifact Name | Purpose |
-|---------------|---------|
-| `Custom.Windows.DetectRansomNoteFiles` | Scan for known ransomware note files across user directories |
-| `Custom.Windows.MonitorLSASSAccess` | Detect suspicious access to LSASS memory |
-| `Custom.Windows.FindEncodedPowerShell` | Identify PowerShell processes using base64-encoded commands |
-| `Custom.Windows.SuspiciousCertutilUsage` | Locate misuse of certutil for downloading/decoding payloads |
+## Testing
 
-## 🛠 Usage
+Check that an artifact parses before importing it:
 
-1. Clone this repo or download individual `.yaml` files.
-2. Import artifacts into Velociraptor via the GUI or CLI.
-3. Run as part of a hunt, triage, or scheduled collection.
-4. Review output in the Velociraptor interface or export as needed.
+```
+velociraptor --definitions artifacts/ artifacts verify artifacts/*.yaml
+```
+
+Then collect it locally against a lab VM:
+
+```
+velociraptor --definitions artifacts/ artifacts collect Custom.Windows.SuspiciousScheduledTasks --format json
+```
+
+## Tuning
+
+Every artifact exposes its globs, regexes and allowlists as parameters. Hits are leads for review, not verdicts: admin tools, installers and security products trigger several of these.
