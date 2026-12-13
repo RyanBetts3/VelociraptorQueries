@@ -1,0 +1,40 @@
+name: Custom.Windows.EncodedPowerShell
+author: Ryan Betts
+description: |
+  Finds PowerShell launched with an encoded command, in running processes and
+  in Sysmon process creation events (event 1), and decodes the payload.
+
+  -EncodedCommand takes UTF-16LE Base64, so the decoded text is shown when it
+  decodes cleanly. Many admin and management tools use encoded commands too.
+
+type: CLIENT
+
+parameters:
+  - name: SysmonEvtx
+    default: C:/Windows/System32/winevt/Logs/Microsoft-Windows-Sysmon%4Operational.evtx
+  - name: EncodedRegex
+    default: "(?i)\\s-e(c|nc|ncodedcommand|ncoded)?\\s+([A-Za-z0-9+/=]{16,})"
+
+sources:
+  - name: Running
+    query: |
+      SELECT Pid, Ppid, Name, Username, CreateTime, CommandLine,
+             utf16(string=base64decode(string=regex_replace(
+                 source=CommandLine, re=".*" + EncodedRegex + ".*", replace="$2"))) AS Decoded
+      FROM pslist()
+      WHERE Name =~ "(?i)^(powershell|pwsh)\\.exe$"
+        AND CommandLine =~ EncodedRegex
+
+  - name: SysmonProcessCreate
+    query: |
+      SELECT System.TimeCreated.SystemTime AS EventTime,
+             EventData.Image AS Image,
+             EventData.ParentImage AS ParentImage,
+             EventData.User AS User,
+             EventData.CommandLine AS CommandLine,
+             utf16(string=base64decode(string=regex_replace(
+                 source=EventData.CommandLine, re=".*" + EncodedRegex + ".*", replace="$2"))) AS Decoded
+      FROM parse_evtx(filename=SysmonEvtx)
+      WHERE System.EventID.Value = 1
+        AND EventData.Image =~ "(?i)\\\\(powershell|pwsh)\\.exe$"
+        AND EventData.CommandLine =~ EncodedRegex

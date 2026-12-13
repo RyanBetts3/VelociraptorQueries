@@ -1,0 +1,37 @@
+name: Custom.Windows.Sysmon.LsassAccess
+author: Ryan Betts
+description: |
+  Reports Sysmon event 10 (ProcessAccess) where the target is lsass.exe, from
+  the local Sysmon operational log. Needs a Sysmon config that logs
+  ProcessAccess for lsass.exe.
+
+  Access masks such as 0x1010, 0x1410 and 0x1FFFFF are typical of credential
+  dumping tools; many security products also open lsass, so tune the
+  allowlist for the environment.
+
+type: CLIENT
+
+parameters:
+  - name: EvtxPath
+    default: C:/Windows/System32/winevt/Logs/Microsoft-Windows-Sysmon%4Operational.evtx
+  - name: SourceAllowlistRegex
+    default: "(?i)\\\\(MsMpEng|csrss|wininit|svchost|lsm|services|vmtoolsd)\\.exe$"
+    description: Source images to leave out.
+  - name: DateAfter
+    type: timestamp
+    description: Only events after this time (optional).
+
+sources:
+  - query: |
+      SELECT System.TimeCreated.SystemTime AS EventTime,
+             System.Computer AS Computer,
+             EventData.SourceImage AS SourceImage,
+             EventData.SourceProcessId AS SourcePid,
+             EventData.SourceUser AS SourceUser,
+             EventData.GrantedAccess AS GrantedAccess,
+             EventData.CallTrace AS CallTrace
+      FROM parse_evtx(filename=EvtxPath)
+      WHERE System.EventID.Value = 10
+        AND EventData.TargetImage =~ "(?i)\\\\lsass\\.exe$"
+        AND NOT EventData.SourceImage =~ SourceAllowlistRegex
+        AND (NOT DateAfter OR EventTime > DateAfter)
