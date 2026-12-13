@@ -1,4 +1,4 @@
--- Quick Fix Attack Detection Query for Velociraptor
+-- Click Fix Attack Detection Query for Velociraptor
 -- This query detects suspicious rapid deployment activities and potential "quick fix" attack patterns
 
 -- Detect rapid file modifications and suspicious script executions
